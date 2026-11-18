@@ -230,7 +230,13 @@ This is a default, not an enforcement — it only applies when nothing else spec
 
 The default also applies to extensions installed indirectly via `CASCADE` and to pg_tle extensions. The session's `search_path` is never affected, even if the statement errors.
 
-If the configured schema does not exist, the setting is ignored and creation behaves normally. The setting requires superuser to change.
+If the configured schema does not exist, the setting is ignored and creation behaves normally. 
+
+Please note that with (or without) setting `default_extension_install_schema` the resulting search path for the
+extension create is 'sanitized'. This sanitization process essentially forbids `pg_catalog` to be anywhere 
+but the first entry in the search path, any exceptions are silently removed before the create occurs. As a result it is treated differently with vs without `default_extension_install_schema` being set in that `pg_catalog` is never allowed explictly in the user provided search path when using `default_extension_install_schema`, though you can set `default_extension_install_schema` to be `pg_catalog` if you wanted to (not recommended).
+
+The setting requires superuser to change.
 
 ### Extensions Parameter Overrides
 
