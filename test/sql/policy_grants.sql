@@ -48,11 +48,13 @@ alter system set supautils.policy_grants to :'grants';
 
 -- alter system runs the check hook in this backend but never the assign hook,
 -- so a rejected value must leave the grants loaded at startup untouched:
+-- show still prints the startup value and
 -- privileged_role keeps its allow_policies.my_table grant from init.conf
 create schema allow_policies;
 create table allow_policies.my_table ();
 grant usage on schema allow_policies to privileged_role;
 alter system set supautils.policy_grants to '{"privileged_role": 1}';
+show supautils.policy_grants;
 set role privileged_role;
 create policy p on allow_policies.my_table for select using (true);
 drop policy p on allow_policies.my_table;
@@ -91,4 +93,31 @@ from generate_series(1, 101) i \gset
 alter system set supautils.policy_grants to :'grants';
 alter system set supautils.policy_grants to '{"stale_role": ["public.table_1"]}';
 alter system reset supautils.policy_grants;
+\echo
+
+-- this is the only test which reloads the config, so this is where the assign
+-- hook actually runs. once pg_reload_conf is done the new value should be in
+-- effect: show prints it, grants_role can create policy on other_table but not
+-- on my_table. at the end we reset and reload again so that the tests after
+-- this one get the startup grants back
+create schema allow_policies;
+create table allow_policies.my_table ();
+create table allow_policies.other_table ();
+create role grants_role;
+grant usage on schema allow_policies to grants_role;
+alter system set supautils.policy_grants to '{"grants_role": ["allow_policies.other_table"]}';
+select pg_reload_conf();
+select pg_sleep(1);
+show supautils.policy_grants;
+set role grants_role;
+create policy p on allow_policies.other_table for select using (true);
+create policy p on allow_policies.my_table for select using (true);
+reset role;
+drop table allow_policies.my_table, allow_policies.other_table;
+drop schema allow_policies;
+drop role grants_role;
+alter system reset supautils.policy_grants;
+select pg_reload_conf();
+select pg_sleep(1);
+show supautils.policy_grants;
 \echo

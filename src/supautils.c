@@ -478,16 +478,21 @@ static bool policy_grants_check_hook(char                            **newval,
   return true;
 }
 
-// the check hook already validated newval
+// the check hook already validated newval. parse into a scratch array first
+// so the live grants stay whole if anything fails halfway
 static void policy_grants_assign_hook(const char                   *newval,
                                       __attribute__((unused)) void *extra) {
-  clear_policy_grants_array(pgs, MAX_POLICY_GRANTS);
-  total_pgs = 0;
+  policy_grants *tmp_pgs = palloc0(sizeof(policy_grants) * MAX_POLICY_GRANTS);
+  size_t         total   = 0;
 
   if (newval) {
-    json_policy_grants_parse_state state = parse_policy_grants(newval, pgs);
-    total_pgs                            = state.total_pgs;
+    total = parse_policy_grants(newval, tmp_pgs).total_pgs;
   }
+
+  clear_policy_grants_array(pgs, MAX_POLICY_GRANTS);
+  memcpy(pgs, tmp_pgs, sizeof(policy_grants) * MAX_POLICY_GRANTS);
+  total_pgs = total;
+  pfree(tmp_pgs);
 }
 
 static void clear_drop_trigger_grants_array(drop_trigger_grants *target,
@@ -524,18 +529,23 @@ drop_trigger_grants_check_hook(char                            **newval,
   return true;
 }
 
-// the check hook already validated newval
+// the check hook already validated newval. parse into a scratch array first
+// so the live grants stay whole if anything fails halfway
 static void
 drop_trigger_grants_assign_hook(const char                   *newval,
                                 __attribute__((unused)) void *extra) {
-  clear_drop_trigger_grants_array(dtgs, MAX_DROP_TRIGGER_GRANTS);
-  total_dtgs = 0;
+  drop_trigger_grants *tmp_dtgs =
+      palloc0(sizeof(drop_trigger_grants) * MAX_DROP_TRIGGER_GRANTS);
+  size_t total = 0;
 
   if (newval) {
-    json_drop_trigger_grants_parse_state state =
-        parse_drop_trigger_grants(newval, dtgs);
-    total_dtgs = state.total_dtgs;
+    total = parse_drop_trigger_grants(newval, tmp_dtgs).total_dtgs;
   }
+
+  clear_drop_trigger_grants_array(dtgs, MAX_DROP_TRIGGER_GRANTS);
+  memcpy(dtgs, tmp_dtgs, sizeof(drop_trigger_grants) * MAX_DROP_TRIGGER_GRANTS);
+  total_dtgs = total;
+  pfree(tmp_dtgs);
 }
 
 static bool
