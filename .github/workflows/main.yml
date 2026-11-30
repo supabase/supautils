@@ -15,7 +15,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        container-image: ['rockylinux:9', 'rockylinux:8']
+        container-image: ['rockylinux:10', 'rockylinux:9', 'rockylinux:8']
     steps:
       - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
 
