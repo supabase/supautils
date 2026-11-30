@@ -155,7 +155,7 @@ echo "do \$\$
         raise notice 'tsm_system_rows''s after-create.sql running';
       end \$\$;" > "/tmp/extension-custom-scripts/tsm_system_rows/after-create.sql"
 
-mkdir -p "$TMPDIR/extension-custom-scripts/amcheck"
+mkdir -p "/tmp/extension-custom-scripts/amcheck"
 echo  "do \$\$
       begin
       raise notice 'amcheck before-create.sql firing, search_path: %', current_setting('search_path');
