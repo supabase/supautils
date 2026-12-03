@@ -97,10 +97,6 @@ create role r replication;
 ERROR:  role "r" already exists
 create role anon bypassrls;
 ERROR:  role "anon" already exists
-set role privileged_role_member;
-create role r bypassrls;
-ERROR:  role "r" already exists
-set role privileged_role;
 drop role r;
 \echo
 

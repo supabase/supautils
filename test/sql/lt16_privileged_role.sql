@@ -26,6 +26,9 @@ set role privileged_role_member;
 
 grant testme to authenticator;
 
+-- duplicate create role reports "already exists"
+create role testme bypassrls;
+
 set role privileged_role;
 \echo
 

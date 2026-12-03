@@ -66,9 +66,6 @@ create role r;
 create role r bypassrls;
 create role r replication;
 create role anon bypassrls;
-set role privileged_role_member;
-create role r bypassrls;
-set role privileged_role;
 drop role r;
 \echo
 
