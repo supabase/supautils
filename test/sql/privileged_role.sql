@@ -61,6 +61,17 @@ select rolreplication from pg_roles where rolname = 'r';
 drop role r;
 \echo
 
+-- duplicate create role reports "already exists", not a superuser permission error
+create role r;
+create role r bypassrls;
+create role r replication;
+create role anon bypassrls;
+set role privileged_role_member;
+create role r bypassrls;
+set role privileged_role;
+drop role r;
+\echo
+
 -- can manage foreign data wrappers
 create extension postgres_fdw;
 create foreign data wrapper new_fdw

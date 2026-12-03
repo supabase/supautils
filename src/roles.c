@@ -176,7 +176,16 @@ static bool create_role(CreateRoleStmt *stmt, const utility_hook_args *args,
 
   /* if role already exists, bypass the hook to let it fail with the usual
    * error */
-  if (role_exists(created_role)) return false;
+  if (role_exists(created_role)) {
+#if !PG16_GTE
+    // PG <= 15 checks BYPASSRLS/REPLICATION before existence, so report the
+    // duplicate here instead of a superuser permission error
+    if (is_current_role_privileged(policy->privileged_role))
+      ereport(ERROR, (errcode(ERRCODE_DUPLICATE_OBJECT),
+                      errmsg("role \"%s\" already exists", created_role)));
+#endif
+    return false;
+  }
 
   /* CREATE ROLE <reserved_role> */
   if (is_reserved_role(created_role, false, policy->reserved_roles))
