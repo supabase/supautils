@@ -35,3 +35,25 @@ else
   printf '%s\n' "$output" >&2
   exit "$status"
 fi
+
+# A PGC_SIGHUP setting with an invalid value must not take the server down.
+# The check hook reports the error and returns false, so a starting backend
+# logs a WARNING and falls back to the boot default instead of a FATAL. This
+# mirrors what happens on the fleet when a bad value reaches supautils.conf
+# and the config is reloaded: new connections keep working.
+echo "TEST: invalid supautils GUC value does not abort new connections"
+
+if ! output=$(
+  xpg -v "$pg_version" --options "-c supautils.policy_grants='[]'" \
+    psql -c "select 1" 2>&1
+); then
+  echo "Expected the connection to succeed despite the invalid value" >&2
+  printf '%s\n' "$output" >&2
+  exit 1
+fi
+
+if [[ $output != *'WARNING:  supautils.policy_grants: unexpected array'* ]]; then
+  echo "Expected a WARNING about the invalid value" >&2
+  printf '%s\n' "$output" >&2
+  exit 1
+fi

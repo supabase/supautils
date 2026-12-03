@@ -14,11 +14,13 @@
 #include "table_grants.h"
 #include "timezone.h"
 
-#define EREPORT_INVALID_PARAMETER(name)                                        \
-  ereport(ERROR, (errcode(ERRCODE_INVALID_PARAMETER_VALUE),                    \
-                  errmsg("parameter \"%s\" must be a comma-separated list of " \
-                         "identifiers",                                        \
-                         name)));
+#define REPORT_INVALID_PARAMETER(name)                                         \
+  do {                                                                         \
+    GUC_check_errcode(ERRCODE_INVALID_PARAMETER_VALUE);                        \
+    GUC_check_errmsg("parameter \"%s\" must be a comma-separated list of "     \
+                     "identifiers",                                            \
+                     name);                                                    \
+  } while (0)
 
 #if PG_VERSION_NUM >= 180000
 PG_MODULE_MAGIC_EXT(.name = "supautils", .version = MODVERSION);
@@ -76,7 +78,7 @@ void _PG_fini(void);
 
 static bool is_hint_role(const char *target);
 
-static void check_parameter(char *val, char *name);
+static bool check_parameter(char *val, char *name);
 
 static void supautils_executor_start(QueryDesc *queryDesc, int eflags);
 #if PG_VERSION_NUM >= 190000
@@ -423,9 +425,10 @@ static bool extensions_parameter_overrides_check_hook(
         tmp_epos, MAX_EXTENSIONS_PARAMETER_OVERRIDES);
 
     if (state.error_msg) {
-      ereport(ERROR, (errcode(ERRCODE_INVALID_PARAMETER_VALUE),
-                      errmsg("supautils.extensions_parameter_overrides: %s",
-                             state.error_msg)));
+      GUC_check_errcode(ERRCODE_INVALID_PARAMETER_VALUE);
+      GUC_check_errmsg("supautils.extensions_parameter_overrides: %s",
+                       state.error_msg);
+      return false;
     }
   }
 
@@ -470,8 +473,9 @@ static bool policy_grants_check_hook(char                            **newval,
     pfree(tmp_pgs);
 
     if (state.error_msg) {
-      ereport(ERROR, (errcode(ERRCODE_INVALID_PARAMETER_VALUE),
-                      errmsg("supautils.policy_grants: %s", state.error_msg)));
+      GUC_check_errcode(ERRCODE_INVALID_PARAMETER_VALUE);
+      GUC_check_errmsg("supautils.policy_grants: %s", state.error_msg);
+      return false;
     }
   }
 
@@ -520,9 +524,9 @@ drop_trigger_grants_check_hook(char                            **newval,
     pfree(tmp_dtgs);
 
     if (state.error_msg) {
-      ereport(ERROR,
-              (errcode(ERRCODE_INVALID_PARAMETER_VALUE),
-               errmsg("supautils.drop_trigger_grants: %s", state.error_msg)));
+      GUC_check_errcode(ERRCODE_INVALID_PARAMETER_VALUE);
+      GUC_check_errmsg("supautils.drop_trigger_grants: %s", state.error_msg);
+      return false;
     }
   }
 
@@ -551,62 +555,54 @@ drop_trigger_grants_assign_hook(const char                   *newval,
 static bool
 reserved_roles_check_hook(char **newval, __attribute__((unused)) void **extra,
                           __attribute__((unused)) GucSource source) {
-  check_parameter(*newval, "supautils.reserved_roles");
-
-  return true;
+  return check_parameter(*newval, "supautils.reserved_roles");
 }
 
 static bool
 reserved_memberships_check_hook(char                            **newval,
                                 __attribute__((unused)) void    **extra,
                                 __attribute__((unused)) GucSource source) {
-  check_parameter(*newval, "supautils.reserved_memberships");
-
-  return true;
+  return check_parameter(*newval, "supautils.reserved_memberships");
 }
 
 static bool placeholders_disallowed_values_check_hook(
     char **newval, __attribute__((unused)) void **extra,
     __attribute__((unused)) GucSource source) {
-  check_parameter(*newval, "supautils.placeholders_disallowed_values");
-
-  return true;
+  return check_parameter(*newval, "supautils.placeholders_disallowed_values");
 }
 
 static bool
 privileged_extensions_check_hook(char                            **newval,
                                  __attribute__((unused)) void    **extra,
                                  __attribute__((unused)) GucSource source) {
-  check_parameter(*newval, "supautils.privileged_extensions");
-
-  return true;
+  return check_parameter(*newval, "supautils.privileged_extensions");
 }
 
 static bool hint_roles_check_hook(char                            **newval,
                                   __attribute__((unused)) void    **extra,
                                   __attribute__((unused)) GucSource source) {
-  check_parameter(*newval, "supautils.hint_roles");
-
-  return true;
+  return check_parameter(*newval, "supautils.hint_roles");
 }
 
 static bool privileged_role_allowed_configs_check_hook(
     char **newval, __attribute__((unused)) void **extra,
     __attribute__((unused)) GucSource source) {
-  check_parameter(*newval, "supautils.privileged_role_allowed_configs");
-
-  return true;
+  return check_parameter(*newval, "supautils.privileged_role_allowed_configs");
 }
 
-static void check_parameter(char *val, char *name) {
+static bool check_parameter(char *val, char *name) {
   List *comma_separated_list;
 
   if (val != NULL) {
-    if (!SplitIdentifierString(pstrdup(val), ',', &comma_separated_list))
-      EREPORT_INVALID_PARAMETER(name);
+    if (!SplitIdentifierString(pstrdup(val), ',', &comma_separated_list)) {
+      REPORT_INVALID_PARAMETER(name);
+      return false;
+    }
 
     list_free(comma_separated_list);
   }
+
+  return true;
 }
 
 static bool is_hint_role(const char *target) {
@@ -647,8 +643,10 @@ static bool placeholders_check_hook(char                            **newval,
     ListCell *cell;
     bool      saw_sep = false;
 
-    if (!SplitIdentifierString(pstrdup(val), ',', &comma_separated_list))
-      EREPORT_INVALID_PARAMETER("supautils.placeholders");
+    if (!SplitIdentifierString(pstrdup(val), ',', &comma_separated_list)) {
+      REPORT_INVALID_PARAMETER("supautils.placeholders");
+      return false;
+    }
 
     foreach (cell, comma_separated_list) {
       for (const char *p = lfirst(cell); *p; p++) {
@@ -659,10 +657,11 @@ static bool placeholders_check_hook(char                            **newval,
 
     list_free(comma_separated_list);
 
-    if (!saw_sep)
-      ereport(ERROR,
-              (errcode(ERRCODE_INVALID_PARAMETER_VALUE),
-               errmsg("supautils.placeholders must contain guc placeholders")));
+    if (!saw_sep) {
+      GUC_check_errcode(ERRCODE_INVALID_PARAMETER_VALUE);
+      GUC_check_errmsg("supautils.placeholders must contain guc placeholders");
+      return false;
+    }
   }
 
   return true;
