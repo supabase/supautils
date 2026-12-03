@@ -214,6 +214,29 @@ static char *substitute_variables(const char *sql, const char *extname,
   return out.data;
 }
 
+/*
+ * Raise an error if the extension name contains a directory separator
+ * character or is . or .. to avoid path traversal attacks. Although
+ * core rejects these too when creating an extension, we check here
+ * to avoid an attacker using such names to run a sql script outside
+ * the configured extension_custom_scripts_path. We also can't rely
+ * on the fact that the transaction with an invalid extension name will
+ * be rolled back as there are ways to escape the rollback and persist
+ * side effects of running a script, e.g. by starting another session
+ * using the dblink extension. An attacker can't write their own sql
+ * file on the filesystem but this is a defence in depth measure
+ * especially since custom scripts run as superuser.
+ */
+static void error_if_unsafe_extname_for_path(const char *extname) {
+  if (first_dir_separator(extname) != NULL || strcmp(extname, ".") == 0 ||
+      strcmp(extname, "..") == 0)
+    ereport(ERROR,
+            (errcode(ERRCODE_INVALID_PARAMETER_VALUE),
+             errmsg("invalid extension name: \"%s\"", extname),
+             errdetail("Extension names must not contain directory separator "
+                       "characters or be \".\" or \"..\".")));
+}
+
 static void run_custom_script(const char *filename, const char *extname,
                               const char *extschema, const char *extversion,
                               bool extcascade) {
@@ -312,6 +335,8 @@ void run_ext_before_create_script(char *extname, List *stmt_options,
 
   parse_statement_options(stmt_options, &extschema, &extversion, &extcascade);
 
+  error_if_unsafe_extname_for_path(extname);
+
   snprintf(filename, MAXPGPATH, "%s/%s/before-create.sql",
            extension_custom_scripts_path, extname);
   run_custom_script(filename, extname, extschema, extversion, extcascade);
@@ -329,6 +354,8 @@ void run_ext_after_create_script(char *extname, List *stmt_options,
     return;
 
   parse_statement_options(stmt_options, &extschema, &extversion, &extcascade);
+
+  error_if_unsafe_extname_for_path(extname);
 
   snprintf(filename, MAXPGPATH, "%s/%s/after-create.sql",
            extension_custom_scripts_path, extname);
