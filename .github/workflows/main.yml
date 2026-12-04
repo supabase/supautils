@@ -176,3 +176,14 @@ jobs:
 
       - name: Run style check
         run: nix-shell --run "supautils-style-check"
+
+      - name: Enforce conventional commits
+        uses: webiny/action-conventional-commits@7f91b1595ca1951cdb671ddc9f07a49081ec5b69 # v1.4.2
+
+      - name: Enforce conventional commit message in PR title
+        uses: amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5 # v6.1.4
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Validate PR title has reference to Linear ticket
+        run: echo '${{ github.event.pull_request.title }}' | grep -E '\[PSQLEXT-[[:digit:]]+\]$'
