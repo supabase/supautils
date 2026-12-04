@@ -23,6 +23,9 @@ set role privileged_role;
 -- member of privileged_role can do privileged role stuff
 set role privileged_role_member;
 grant testme to authenticator;
+-- duplicate create role reports "already exists"
+create role testme bypassrls;
+ERROR:  role "testme" already exists
 set role privileged_role;
 \echo
 
