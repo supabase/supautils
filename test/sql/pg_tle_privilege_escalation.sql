@@ -164,3 +164,38 @@ alter extension no_control_file_extension set schema ext_schema;
 truncate table public.user;
 drop extension no_control_file_extension;
 select * from public.user;
+\echo
+
+-- Test that a custom = operator ahead of pg_catalog in search_path
+-- does not elevate alter extension update or drop extension
+create schema op_shadow;
+create function op_shadow.eq_name(name, name) returns boolean
+language sql immutable as $$
+    select pg_catalog.nameeq($2, 'no_control_file_extension')
+        or pg_catalog.nameeq($1, $2);
+$$;
+create operator op_shadow.= (
+    leftarg = name,
+    rightarg = name,
+    function = op_shadow.eq_name
+);
+\echo
+
+create extension no_control_file_extension version '1.0';
+truncate table public.user;
+\echo
+
+set search_path = op_shadow, pg_catalog;
+alter extension no_control_file_extension update to '2.0';
+select * from public.user;
+\echo
+
+truncate table public.user;
+drop extension no_control_file_extension;
+select * from public.user;
+\echo
+
+reset search_path;
+drop operator op_shadow.= (name, name);
+drop function op_shadow.eq_name(name, name);
+drop schema op_shadow;
