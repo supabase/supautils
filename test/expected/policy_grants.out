@@ -1,3 +1,7 @@
+-- the settings are set in init.sql via alter system, so alter system reset
+-- would drop the startup value instead of going back to it. save it here
+-- and put it back wherever this test would otherwise reset
+select current_setting('supautils.policy_grants') as startup_grants \gset
 -- check json validation works
 alter system set supautils.policy_grants to '';
 ERROR:  supautils.policy_grants: invalid json
@@ -58,7 +62,7 @@ ERROR:  supautils.policy_grants: too many policy grant tables specified
 -- alter system runs the check hook in this backend but never the assign hook,
 -- so a rejected value must leave the grants loaded at startup untouched:
 -- show still prints the startup value and
--- privileged_role keeps its allow_policies.my_table grant from init.conf
+-- privileged_role keeps its allow_policies.my_table grant from init.sql
 create schema allow_policies;
 create table allow_policies.my_table ();
 grant usage on schema allow_policies to privileged_role;
@@ -98,7 +102,7 @@ reset role;
 drop table allow_policies.my_table, allow_policies.other_table;
 drop schema allow_policies;
 drop role grants_role;
-alter system reset supautils.policy_grants;
+alter system set supautils.policy_grants to :'startup_grants';
 \echo
 
 -- a slot left half parsed by a rejected value must not keep its table count:
@@ -111,14 +115,14 @@ from generate_series(1, 101) i \gset
 alter system set supautils.policy_grants to :'grants';
 ERROR:  supautils.policy_grants: too many policy grant tables specified
 alter system set supautils.policy_grants to '{"stale_role": ["public.table_1"]}';
-alter system reset supautils.policy_grants;
+alter system set supautils.policy_grants to :'startup_grants';
 \echo
 
 -- this is the only test which reloads the config, so this is where the assign
 -- hook actually runs. once pg_reload_conf is done the new value should be in
 -- effect: show prints it, grants_role can create policy on other_table but not
--- on my_table. at the end we reset and reload again so that the tests after
--- this one get the startup grants back
+-- on my_table. at the end we put the startup value back and reload again so
+-- the tests after this one get the startup grants back
 create schema allow_policies;
 create table allow_policies.my_table ();
 create table allow_policies.other_table ();
@@ -151,7 +155,7 @@ reset role;
 drop table allow_policies.my_table, allow_policies.other_table;
 drop schema allow_policies;
 drop role grants_role;
-alter system reset supautils.policy_grants;
+alter system set supautils.policy_grants to :'startup_grants';
 select pg_reload_conf();
  pg_reload_conf 
 ----------------

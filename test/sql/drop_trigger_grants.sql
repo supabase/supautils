@@ -1,3 +1,8 @@
+-- the settings are set in init.sql via alter system, so alter system reset
+-- would drop the startup value instead of going back to it. save it here
+-- and put it back wherever this test would otherwise reset
+select current_setting('supautils.drop_trigger_grants') as startup_grants \gset
+
 -- check json validation works
 alter system set supautils.drop_trigger_grants to '';
 alter system set supautils.drop_trigger_grants to '[]';
@@ -49,7 +54,7 @@ alter system set supautils.drop_trigger_grants to :'grants';
 -- alter system runs the check hook in this backend but never the assign hook,
 -- so a rejected value must leave the grants loaded at startup untouched:
 -- show still prints the startup value and
--- privileged_role keeps its allow_drop_triggers.my_table grant from init.conf
+-- privileged_role keeps its allow_drop_triggers.my_table grant from init.sql
 create schema allow_drop_triggers;
 create table allow_drop_triggers.my_table ();
 create function allow_drop_triggers.f() returns trigger as 'begin return null; end' language plpgsql;
@@ -86,7 +91,7 @@ drop table allow_drop_triggers.my_table, allow_drop_triggers.other_table;
 drop function allow_drop_triggers.f();
 drop schema allow_drop_triggers;
 drop role grants_role;
-alter system reset supautils.drop_trigger_grants;
+alter system set supautils.drop_trigger_grants to :'startup_grants';
 \echo
 
 -- a slot left half parsed by a rejected value must not keep its table count:
@@ -98,14 +103,14 @@ from generate_series(1, 101) i \gset
 
 alter system set supautils.drop_trigger_grants to :'grants';
 alter system set supautils.drop_trigger_grants to '{"stale_role": ["public.table_1"]}';
-alter system reset supautils.drop_trigger_grants;
+alter system set supautils.drop_trigger_grants to :'startup_grants';
 \echo
 
 -- this is the only test which reloads the config, so this is where the assign
 -- hook actually runs. once pg_reload_conf is done the new value should be in
 -- effect: show prints it, grants_role can drop the trigger on other_table but not
--- on my_table. at the end we reset and reload again so that the tests after
--- this one get the startup grants back
+-- on my_table. at the end we put the startup value back and reload again so
+-- the tests after this one get the startup grants back
 create schema allow_drop_triggers;
 create table allow_drop_triggers.my_table ();
 create table allow_drop_triggers.other_table ();
@@ -126,7 +131,7 @@ drop table allow_drop_triggers.my_table, allow_drop_triggers.other_table;
 drop function allow_drop_triggers.f();
 drop schema allow_drop_triggers;
 drop role grants_role;
-alter system reset supautils.drop_trigger_grants;
+alter system set supautils.drop_trigger_grants to :'startup_grants';
 select pg_reload_conf();
 select pg_sleep(1);
 show supautils.drop_trigger_grants;
