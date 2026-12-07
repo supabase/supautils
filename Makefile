@@ -216,6 +216,10 @@ $(CORE_STAGEDIR)/parallel_schedule: $(CORE_PATCHES)
 	fi
 
 .PHONY: test-core
+# the unsafe tests connect as the regress_authenticated_user_* roles. core
+# creates them from src/test/modules/unsafe_tests/Makefile, which we don't run,
+# so create them here. the _db_ ones are only used from pg18 on, creating them
+# on older versions is harmless
 test-core: $(CORE_STAGEDIR)/parallel_schedule
 	$(pg_regress_installcheck) --dlpath=$(PG_REGRESS_TESTS)/lib --inputdir=$(CORE_STAGEDIR) --schedule=$(CORE_STAGEDIR)/parallel_schedule --dbname=regression --create-role=regress_authenticated_user_db_sr --create-role=regress_authenticated_user_db_ssa --create-role=regress_authenticated_user_sr --create-role=regress_authenticated_user_ssa
 
