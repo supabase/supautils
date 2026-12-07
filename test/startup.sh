@@ -51,7 +51,7 @@ fi
 echo "TEST: invalid supautils GUC value does not abort new connections"
 
 if ! output=$(
-  xpg -v "$pg_version" --options "-c supautils.policy_grants='[]'" \
+  xpg "${cassert[@]}" -v "$pg_version" --options "-c supautils.policy_grants='[]'" \
     psql -c "select 1" 2>&1
 ); then
   echo "Expected the connection to succeed despite the invalid value" >&2
