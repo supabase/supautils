@@ -165,7 +165,7 @@ static bool alter_role_set(AlterRoleSetStmt        *stmt,
  */
 static bool create_role(CreateRoleStmt *stmt, const utility_hook_args *args,
                         const role_policy *policy) {
-  const char *created_role   = stmt->role;
+  const char *role_to_create = stmt->role;
   List       *addroleto      = NIL;   /* roles to make this a member of */
   bool        hasrolemembers = false; /* has roles to be members of this role */
   ListCell   *option_cell;
@@ -175,20 +175,20 @@ static bool create_role(CreateRoleStmt *stmt, const utility_hook_args *args,
   }
 
   /* if role already exists, bypass the hook */
-  if (role_exists(created_role)) {
+  if (role_exists(role_to_create)) {
 #if !PG16_GTE
     // PG <= 15 runs its permission checks before the existence check, so
     // report the duplicate here for privileged callers
     if (is_current_role_privileged(policy->privileged_role))
       ereport(ERROR, (errcode(ERRCODE_DUPLICATE_OBJECT),
-                      errmsg("role \"%s\" already exists", created_role)));
+                      errmsg("role \"%s\" already exists", role_to_create)));
 #endif
     return false;
   }
 
   /* CREATE ROLE <reserved_role> */
-  if (is_reserved_role(created_role, false, policy->reserved_roles))
-    EREPORT_RESERVED_ROLE(created_role);
+  if (is_reserved_role(role_to_create, false, policy->reserved_roles))
+    EREPORT_RESERVED_ROLE(role_to_create);
 
   /* Check to see if there are any descriptions related to membership. */
   foreach (option_cell, stmt->options) {
@@ -214,11 +214,63 @@ static bool create_role(CreateRoleStmt *stmt, const utility_hook_args *args,
   if (addroleto) {
     ListCell *role_cell;
     foreach (role_cell, addroleto) {
-      RoleSpec *rolemember = lfirst_node(RoleSpec, role_cell);
-      confirm_reserved_memberships(rolespec_name_or_null(rolemember),
-                                   policy->reserved_memberships);
+      RoleSpec   *rolemember = lfirst_node(RoleSpec, role_cell);
+      const char *name       = rolespec_name_or_null(rolemember);
+      confirm_reserved_memberships(name, policy->reserved_memberships);
+#if !PG16_GTE
+      // The statement might run as superuser below which would
+      // make the newly created role a superuser. We check that
+      // here to prevent privilege escalation.
+      if (role_is_superuser(name)) {
+        ereport(ERROR, (errcode(ERRCODE_INSUFFICIENT_PRIVILEGE),
+                        errmsg("must be superuser to alter superusers")));
+      }
+#endif
     }
   }
+
+#if !PG16_GTE
+  // The elevated call below runs with these args, which point at a
+  // private copy of the statement.
+  utility_hook_args run_args = *args;
+
+  // When the `create role ...` command runs elevated as superuser below,
+  // core will resolve CURRENT_USER, CURRENT_ROLE, and SESSION_USER again,
+  // which may not be the same users as those against which we ran our
+  // checks. So, resolve these users now to avoid privilege escalation
+  // attacks.
+  //
+  // The parse tree might run again as is if it was cached due to
+  // cached pgpgsql statements or prepared statements. When that
+  // happens we do not want our resolved CURRENT_USER, CURRENT_ROLE
+  // or SESSION_USER users to be used again, so we copyObject and
+  // update the resolved users on our private copy only. They copy
+  // is also why we set readOnlyTree to false because we own the
+  // copy and it's fine to modify it.
+  PlannedStmt *pstmt_copy = copyObject(args->pstmt);
+  run_args.pstmt          = pstmt_copy;
+#  if PG14_GTE
+  run_args.readOnlyTree = false;
+#  endif
+  CreateRoleStmt *stmt_copy = (CreateRoleStmt *)pstmt_copy->utilityStmt;
+  foreach (option_cell, stmt_copy->options) {
+    DefElem *defel = lfirst_node(DefElem, option_cell);
+    if (strcmp(defel->defname, "addroleto") != 0 &&
+        strcmp(defel->defname, "rolemembers") != 0 &&
+        strcmp(defel->defname, "adminmembers") != 0)
+      continue;
+
+    ListCell *role_cell;
+    foreach (role_cell, (List *)defel->arg) {
+      RoleSpec *spec = lfirst_node(RoleSpec, role_cell);
+      if (spec->roletype == ROLESPEC_CSTRING ||
+          spec->roletype == ROLESPEC_PUBLIC)
+        continue;
+      spec->rolename = pstrdup(rolespec_name_or_null(spec));
+      spec->roletype = ROLESPEC_CSTRING;
+    }
+  }
+#endif
 
   /*
    * CREATE ROLE <role_with_reserved_membership> ROLE/ADMIN/USER <any_role>
@@ -227,7 +279,7 @@ static bool create_role(CreateRoleStmt *stmt, const utility_hook_args *args,
    * should already exist, but handle it anyway.
    */
   if (hasrolemembers)
-    confirm_reserved_memberships(created_role, policy->reserved_memberships);
+    confirm_reserved_memberships(role_to_create, policy->reserved_memberships);
 
   // We don't want to switch to superuser on PG16+ because the
   // creating role is implicitly granted ADMIN on the new
@@ -245,9 +297,9 @@ static bool create_role(CreateRoleStmt *stmt, const utility_hook_args *args,
   if (is_current_role_privileged(policy->privileged_role)) {
     // Allow `privileged_role` (in addition to superusers) to
     // set bypassrls & replication attributes.
-    RUN_ELEVATED(policy->superuser, run_prev_utility_hook(args));
+    RUN_ELEVATED(policy->superuser, run_prev_utility_hook(&run_args));
   } else {
-    run_prev_utility_hook(args);
+    run_prev_utility_hook(&run_args);
   }
 #endif
 
