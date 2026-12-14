@@ -10,32 +10,12 @@ permissions:
   contents: read
 
 jobs:
-  test:
 
-    runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        pg-version: ['14', '15', '16', '17', '18', '19']
-
-    steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-
-      - name: Install Nix
-        uses: cachix/install-nix-action@96951a368ba55167b55f1c916f7d416bac6505fe # v31.10.3
-        with:
-          nix_path: nixpkgs=channel:nixos-unstable
-
-      - name: Use Cachix Cache
-        uses: cachix/cachix-action@3ba601ff5bbb07c7220846facfa2cd81eeee15a1 # v16
-        with:
-          name: nxpg
-          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
-
-      - name: Run tests
-        run: nix-shell --run "xpg --cassert -v ${{ matrix.pg-version }} test"
-
-      - if: ${{ failure() }}
-        run: cat regression.diffs
+  common-extension-workflows:
+    uses: supabase/xpg/.github/workflows/reusable_extension_ci.yml@38ae9f7905b6dee0428d78a243d702d8ddc73cb0 # v2.9.0
+    with:
+      linux-runner: blacksmith-4vcpu-ubuntu-2404
+      macos-runner: blacksmith-6vcpu-macos-26
 
   test-core:
 
@@ -64,42 +44,6 @@ jobs:
       - if: ${{ failure() }}
         run: cat regression.diffs
 
-  test-on-macos:
-    runs-on: macos-26
-
-    strategy:
-      matrix:
-        pg-version: ['17', '18', '19']
-
-    steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-
-      - name: install nix
-        uses: cachix/install-nix-action@96951a368ba55167b55f1c916f7d416bac6505fe # v31.10.3
-        with:
-          nix_path: nixpkgs=channel:nixos-unstable
-
-      - name: use cachix cache
-        uses: cachix/cachix-action@3ba601ff5bbb07c7220846facfa2cd81eeee15a1 # v16
-        with:
-          name: nxpg
-          authtoken: ${{ secrets.cachix_auth_token }}
-
-      - name: clang analyze
-        run: nix-shell --run "CPPFLAGS='--analyze -Xanalyzer  -analyzer-werror' xpg --cassert -v ${{ matrix.pg-version }} build"
-
-      - name: build
-        run: |
-          nix-shell --run "xpg --cassert -v ${{ matrix.pg-version }} build"
-          rm -rf ./build-${{ matrix.pg-version }}
-
-      - name: run tests
-        run: nix-shell --run "xpg --cassert -v ${{ matrix.pg-version }} test"
-
-      - if: ${{ failure() }}
-        run: cat regression.diffs
-
-
   loadtest:
     strategy:
       matrix:
@@ -122,39 +66,6 @@ jobs:
 
       - name: Run loadtest
         run: nix-shell --run "supautils-loadtest-${{ matrix.kind }}" >> "$GITHUB_STEP_SUMMARY"
-
-
-  coverage:
-
-    runs-on: ubuntu-latest
-
-    strategy:
-      matrix:
-        pg-version: ['17']
-
-    steps:
-      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
-
-      - name: Install Nix
-        uses: cachix/install-nix-action@96951a368ba55167b55f1c916f7d416bac6505fe # v31.10.3
-
-      - name: Use Cachix Cache
-        uses: cachix/cachix-action@3ba601ff5bbb07c7220846facfa2cd81eeee15a1 # v16
-        with:
-          name: nxpg
-          authToken: ${{ secrets.CACHIX_AUTH_TOKEN }}
-
-      - name: Coverage
-        run: nix-shell --run "xpg -v ${{ matrix.pg-version }} coverage"
-
-      - if: ${{ failure() }}
-        run: cat regression.diffs
-
-      - name: Send coverage to Coveralls
-        uses: coverallsapp/github-action@648a8eb78e6d50909eff900e4ec85cab4524a45b # v2.3.6
-        with:
-          github-token: ${{ secrets.GITHUB_TOKEN }}
-          files: ./build-${{ matrix.pg-version }}/coverage.info
 
   style:
 
