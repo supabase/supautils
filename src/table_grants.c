@@ -22,6 +22,8 @@ static bool policy_granted(const RangeVar *table, LOCKMODE lockmode,
 static bool create_or_alter_policy(RangeVar                 *table,
                                    const utility_hook_args  *args,
                                    const table_grant_policy *policy) {
+  Oid relid;
+
   if (superuser()) {
     return false;
   }
@@ -29,7 +31,9 @@ static bool create_or_alter_policy(RangeVar                 *table,
     return false;
   }
 
-  RUN_ELEVATED(policy->superuser, run_prev_utility_hook(args));
+  relid = RangeVarGetRelid(table, AccessShareLock, false);
+
+  RUN_ELEVATED_REL_OWNER(relid, run_prev_utility_hook(args));
 
   return true;
 }
@@ -39,6 +43,7 @@ static bool create_or_alter_policy(RangeVar                 *table,
  */
 static bool drop_policy(DropStmt *stmt, const utility_hook_args *args,
                         const table_grant_policy *policy) {
+  Oid relid;
   if (superuser()) {
     return false;
   }
@@ -51,7 +56,8 @@ static bool drop_policy(DropStmt *stmt, const utility_hook_args *args,
     return false;
   }
 
-  RUN_ELEVATED(policy->superuser, run_prev_utility_hook(args));
+  relid = RangeVarGetRelid(table, AccessShareLock, false);
+  RUN_ELEVATED_REL_OWNER(relid, run_prev_utility_hook(args));
 
   return true;
 }
@@ -61,6 +67,7 @@ static bool drop_policy(DropStmt *stmt, const utility_hook_args *args,
  */
 static bool drop_trigger(DropStmt *stmt, const utility_hook_args *args,
                          const table_grant_policy *policy) {
+  Oid relid;
   if (superuser()) {
     return false;
   }
@@ -75,7 +82,8 @@ static bool drop_trigger(DropStmt *stmt, const utility_hook_args *args,
     return false;
   }
 
-  RUN_ELEVATED(policy->superuser, run_prev_utility_hook(args));
+  relid = RangeVarGetRelid(table, AccessShareLock, false);
+  RUN_ELEVATED_REL_OWNER(relid, run_prev_utility_hook(args));
 
   return true;
 }
@@ -85,6 +93,7 @@ static bool drop_trigger(DropStmt *stmt, const utility_hook_args *args,
  */
 static bool comment_on_policy(CommentStmt *stmt, const utility_hook_args *args,
                               const table_grant_policy *policy) {
+  Oid relid;
   if (stmt->objtype != OBJECT_POLICY) {
     return false;
   }
@@ -101,7 +110,8 @@ static bool comment_on_policy(CommentStmt *stmt, const utility_hook_args *args,
     return false;
   }
 
-  RUN_ELEVATED(policy->superuser, run_prev_utility_hook(args));
+  relid = RangeVarGetRelid(table, AccessShareLock, false);
+  RUN_ELEVATED_REL_OWNER(relid, run_prev_utility_hook(args));
 
   return true;
 }

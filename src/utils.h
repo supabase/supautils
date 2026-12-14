@@ -44,6 +44,21 @@
  * Run the statements in `...` as the elevation role, in a restricted security
  * context, then restore the caller's role.
  */
+#define RUN_ELEVATED_REL_OWNER(relid, ...)                                     \
+  do {                                                                         \
+    Oid _uid;                                                                  \
+    int _sec_context;                                                          \
+    GetUserIdAndSecContext(&_uid, &_sec_context);                              \
+    RUN_AS(rel_owner_oid(relid),                                               \
+           _sec_context | SECURITY_LOCAL_USERID_CHANGE |                       \
+               SECURITY_RESTRICTED_OPERATION,                                  \
+           __VA_ARGS__);                                                       \
+  } while (0)
+
+/**
+ * Run the statements in `...` as the elevation role, in a restricted security
+ * context, then restore the caller's role.
+ */
 #define RUN_ELEVATED(superuser, ...)                                           \
   do {                                                                         \
     Oid _uid;                                                                  \
