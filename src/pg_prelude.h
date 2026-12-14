@@ -222,6 +222,12 @@ static inline bool role_exists(const char *role) {
   return role != NULL && OidIsValid(get_role_oid(role, true));
 }
 
+/** Whether a role with this name exists and is a superuser. False for NULL. */
+static inline bool role_is_superuser(const char *role) {
+  Oid oid = role == NULL ? InvalidOid : get_role_oid(role, true);
+  return OidIsValid(oid) && superuser_arg(oid);
+}
+
 #pragma GCC poison get_rolespec_name get_rolespec_tuple get_rolespec_oid get_role_oid
 
 #endif /* PG_PRELUDE_H */
