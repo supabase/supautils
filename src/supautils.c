@@ -698,7 +698,50 @@ restrict_placeholders_check_hook(char                            **newval,
   return true;
 }
 
+/*
+ * Postgres applies startup packet GUC settings before loading libraries in
+ * session_preload_libraries. Such GUC settings are turned into placeholders
+ * to be validated later when the library loads and calls DefineCustom*Variable
+ * functions. When the real GUC is defined, it is first set to its boot default
+ * and then the client value is replayed, which fails to apply because the real
+ * GUC's context is stricter than PGC_USERSET, leaving the default value behind
+ * and stripping any supautils protections.
+ *
+ * To avoid that, we check all placeholder supautils.* GUCs and reject the
+ * connection if they were set by the client.
+ */
+static void reject_untrusted_placeholders(void) {
+  static const char       prefix[]   = "supautils.";
+  const size_t            prefix_len = sizeof(prefix) - 1;
+  struct config_generic **guc_vars;
+  int                     num_vars;
+
+  // loaded by the postmaster: no client settings applied yet
+  if (process_shared_preload_libraries_in_progress) return;
+
+#if PG16_GTE
+  guc_vars = get_guc_variables(&num_vars);
+#else
+  guc_vars = get_guc_variables();
+  num_vars = GetNumConfigOptions();
+#endif
+
+  for (int i = 0; i < num_vars; i++) {
+    struct config_generic *guc = guc_vars[i];
+
+    if ((guc->flags & GUC_CUSTOM_PLACEHOLDER) != 0 &&
+        pg_strncasecmp(guc->name, prefix, prefix_len) == 0 &&
+        guc->source == PGC_S_CLIENT)
+      ereport(FATAL, (errcode(ERRCODE_INSUFFICIENT_PRIVILEGE),
+                      errmsg("parameter \"%s\" cannot be set in the "
+                             "connection startup packet",
+                             guc->name)));
+  }
+}
+
 void _PG_init(void) {
+
+  reject_untrusted_placeholders();
 
   // process utility hook
   prev_hook           = ProcessUtility_hook;
