@@ -35,6 +35,20 @@ static bool create_or_alter_policy(RangeVar                 *table,
 }
 
 /*
+ * ALTER POLICY ... RENAME TO
+ *
+ * Parsed as a RenameStmt, not an AlterPolicyStmt, so it needs its own case.
+ */
+static bool rename_policy(RenameStmt *stmt, const utility_hook_args *args,
+                          const table_grant_policy *policy) {
+  if (stmt->renameType != OBJECT_POLICY) {
+    return false;
+  }
+
+  return create_or_alter_policy(stmt->relation, args, policy);
+}
+
+/*
  * DROP POLICY
  */
 static bool drop_policy(DropStmt *stmt, const utility_hook_args *args,
@@ -115,6 +129,7 @@ bool handle_table_grant_stmt(Node *stmt, const utility_hook_args *args,
   case T_AlterPolicyStmt:
     return create_or_alter_policy(((AlterPolicyStmt *)stmt)->table, args,
                                   policy);
+  case T_RenameStmt: return rename_policy((RenameStmt *)stmt, args, policy);
   case T_DropStmt:
     switch (((DropStmt *)stmt)->removeType) {
     case OBJECT_POLICY : return drop_policy((DropStmt *)stmt, args, policy);
