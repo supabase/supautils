@@ -184,13 +184,11 @@ static inline Oid rel_owner_oid(Oid relid) {
 
   HeapTuple tuple;
   Oid       relowner;
-  int       _sec_context;
 
   tuple = SearchSysCache1(RELOID, ObjectIdGetDatum(relid));
   if (!HeapTupleIsValid(tuple))
     elog(ERROR, "cache lookup failed for relation %u", relid);
 
-  GetUserIdAndSecContext(&relowner, &_sec_context);
   relowner = ((Form_pg_class)GETSTRUCT(tuple))->relowner;
   ReleaseSysCache(tuple);
 

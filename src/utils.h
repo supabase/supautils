@@ -40,10 +40,6 @@
   } while (0)
 // clang-format on
 
-/**
- * Run the statements in `...` as the elevation role, in a restricted security
- * context, then restore the caller's role.
- */
 #define RUN_ELEVATED_REL_OWNER(relid, ...)                                     \
   do {                                                                         \
     Oid _uid;                                                                  \
