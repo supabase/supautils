@@ -10,10 +10,9 @@ static RangeVar *object_table(List *object) {
   return makeRangeVarFromNameList(table_name_list);
 }
 
-static bool policy_granted(const RangeVar *table, LOCKMODE lockmode,
-                           const table_grant_policy *policy) {
-  return is_current_role_granted_table_policy(
-      table, policy->policy_grants, policy->total_policy_grants, lockmode);
+static bool policy_granted(Oid relid, const table_grant_policy *policy) {
+  return is_current_role_granted_table_policy(relid, policy->policy_grants,
+                                              policy->total_policy_grants);
 }
 
 /*
@@ -22,14 +21,18 @@ static bool policy_granted(const RangeVar *table, LOCKMODE lockmode,
 static bool create_or_alter_policy(RangeVar                 *table,
                                    const utility_hook_args  *args,
                                    const table_grant_policy *policy) {
+  Oid relid;
+
   if (superuser()) {
     return false;
   }
-  if (!policy_granted(table, AccessExclusiveLock, policy)) {
+
+  relid = RangeVarGetRelid(table, AccessExclusiveLock, false);
+  if (!policy_granted(relid, policy)) {
     return false;
   }
 
-  RUN_ELEVATED(policy->superuser, run_prev_utility_hook(args));
+  RUN_ELEVATED_REL_OWNER(relid, run_prev_utility_hook(args));
 
   return true;
 }
@@ -53,6 +56,7 @@ static bool rename_policy(RenameStmt *stmt, const utility_hook_args *args,
  */
 static bool drop_policy(DropStmt *stmt, const utility_hook_args *args,
                         const table_grant_policy *policy) {
+  Oid relid;
   if (superuser()) {
     return false;
   }
@@ -61,11 +65,12 @@ static bool drop_policy(DropStmt *stmt, const utility_hook_args *args,
   RangeVar *table =
       object_table(castNode(List, lfirst(list_head(stmt->objects))));
 
-  if (!policy_granted(table, AccessExclusiveLock, policy)) {
+  relid = RangeVarGetRelid(table, AccessExclusiveLock, false);
+  if (!policy_granted(relid, policy)) {
     return false;
   }
 
-  RUN_ELEVATED(policy->superuser, run_prev_utility_hook(args));
+  RUN_ELEVATED_REL_OWNER(relid, run_prev_utility_hook(args));
 
   return true;
 }
@@ -75,6 +80,7 @@ static bool drop_policy(DropStmt *stmt, const utility_hook_args *args,
  */
 static bool drop_trigger(DropStmt *stmt, const utility_hook_args *args,
                          const table_grant_policy *policy) {
+  Oid relid;
   if (superuser()) {
     return false;
   }
@@ -89,7 +95,8 @@ static bool drop_trigger(DropStmt *stmt, const utility_hook_args *args,
     return false;
   }
 
-  RUN_ELEVATED(policy->superuser, run_prev_utility_hook(args));
+  relid = RangeVarGetRelid(table, AccessShareLock, false);
+  RUN_ELEVATED_REL_OWNER(relid, run_prev_utility_hook(args));
 
   return true;
 }
@@ -99,6 +106,7 @@ static bool drop_trigger(DropStmt *stmt, const utility_hook_args *args,
  */
 static bool comment_on_policy(CommentStmt *stmt, const utility_hook_args *args,
                               const table_grant_policy *policy) {
+  Oid relid;
   if (stmt->objtype != OBJECT_POLICY) {
     return false;
   }
@@ -111,11 +119,12 @@ static bool comment_on_policy(CommentStmt *stmt, const utility_hook_args *args,
 
   RangeVar *table = object_table(castNode(List, stmt->object));
 
-  if (!policy_granted(table, AccessShareLock, policy)) {
+  relid = RangeVarGetRelid(table, AccessShareLock, false);
+  if (!policy_granted(relid, policy)) {
     return false;
   }
 
-  RUN_ELEVATED(policy->superuser, run_prev_utility_hook(args));
+  RUN_ELEVATED_REL_OWNER(relid, run_prev_utility_hook(args));
 
   return true;
 }

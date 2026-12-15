@@ -180,6 +180,21 @@ static inline Oid superuser_oid(const char *superuser) {
   return BOOTSTRAP_SUPERUSERID;
 }
 
+static inline Oid rel_owner_oid(Oid relid) {
+
+  HeapTuple tuple;
+  Oid       relowner;
+
+  tuple = SearchSysCache1(RELOID, ObjectIdGetDatum(relid));
+  if (!HeapTupleIsValid(tuple))
+    elog(ERROR, "cache lookup failed for relation %u", relid);
+
+  relowner = ((Form_pg_class)GETSTRUCT(tuple))->relowner;
+  ReleaseSysCache(tuple);
+
+  return relowner;
+}
+
 static inline bool role_oid_is_privileged(Oid         role_oid,
                                           const char *privileged_role) {
   Oid privileged_role_oid;
