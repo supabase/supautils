@@ -2,6 +2,8 @@
 
 #include "utils.h"
 
+Oid supautils_elevated_role = InvalidOid;
+
 static bool strstarts(const char *str, const char *prefix) {
   return strncmp(str, prefix, strlen(prefix)) == 0;
 }

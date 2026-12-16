@@ -165,3 +165,14 @@ echo  "do \$\$
       begin
       raise notice 'amcheck after-create.sql firing, search_path: %', current_setting('search_path');
 end \$\$;" > "$TMPDIR/extension-custom-scripts/amcheck/after-create.sql"
+
+mkdir -p "$TMPDIR/extension-custom-scripts/moddatetime"
+echo "do \$\$
+      begin
+        -- Run some DDL command so that the trigger can potentially run
+        create schema moddatetime_tmp;
+        -- Now the search_path could have been hijacked, use an unqualified identifier
+        perform version();
+        -- Cleanup
+        drop schema moddatetime_tmp;
+      end \$\$;" > "$TMPDIR/extension-custom-scripts/moddatetime/before-create.sql"

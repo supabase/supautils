@@ -137,23 +137,29 @@ static void supautils_fmgr_hook(FmgrHookEventType event, FmgrInfo *flinfo,
                                // our supautils_needs_fmgr_hook
       func_attrs fattrs = get_function_attrs(
           (func_search){.as = FO_SEARCH_FINFO, .val.finfo = flinfo});
-      const Oid current_role_oid =
-          fattrs.is_security_definer
-              ?
-              // when the function is security definer, we need to get the
-              // session user id otherwise it will fire for superusers or
-              // reserved roles. See
-              // https://github.com/supabase/supautils/issues/140.
-              GetOuterUserId()
-              : GetUserId();
+      const bool function_is_owned_by_super = superuser_arg(fattrs.owner);
+      const Oid  current_role_oid =
+          (OidIsValid(supautils_elevated_role) && !function_is_owned_by_super)
+               ?
+               // During `RUN_ELEVATED` we should skip triggers which are not
+              // owned by the superuser to avoid letting users run their
+              // custom code which is a vector for privilege escalation.
+              supautils_elevated_role
+               : fattrs.is_security_definer
+                     ?
+                     // when the function is security definer, we need to get the
+                    // session user id otherwise it will fire for superusers or
+                    // reserved roles. See
+                    // https://github.com/supabase/supautils/issues/140.
+                    GetOuterUserId()
+                     : GetUserId();
       const char *current_role_name =
           GetUserNameFromId(current_role_oid, false);
       const bool role_is_super = superuser_arg(current_role_oid);
       const bool role_is_reserved =
           is_reserved_role(current_role_name, false, reserved_roles);
-      const bool  function_is_owned_by_super = superuser_arg(fattrs.owner);
-      const bool  role_is_function_owner     = current_role_oid == fattrs.owner;
-      const char *func_name                  = get_func_name(flinfo->fn_oid);
+      const bool  role_is_function_owner = current_role_oid == fattrs.owner;
+      const char *func_name              = get_func_name(flinfo->fn_oid);
       const char *function_owner_name = GetUserNameFromId(fattrs.owner, false);
       if (role_is_super) {
         if (!function_is_owned_by_super) {

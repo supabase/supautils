@@ -12,6 +12,11 @@
 #include <utils/acl.h>
 #include <utils/queryenvironment.h>
 
+/*
+ * Oid of the superuser during RUN_ELEVATED, InvalidOid otherwise
+ */
+extern Oid supautils_elevated_role;
+
 /**
  * Run the statements in `...` with the current user and security context set
  * to `uid` and `sec_context`, then restore the caller's, whether the body
@@ -24,6 +29,7 @@
   do {                                                                         \
     Oid _prev_uid;                                                             \
     int _prev_sec_context;                                                     \
+    Oid _prev_elevated_role = supautils_elevated_role;                         \
     GetUserIdAndSecContext(&_prev_uid, &_prev_sec_context);                    \
     SetUserIdAndSecContext((uid), (sec_context));                              \
     PG_TRY();                                                                  \
@@ -33,10 +39,12 @@
     PG_CATCH();                                                                \
     {                                                                          \
       SetUserIdAndSecContext(_prev_uid, _prev_sec_context);                    \
+      supautils_elevated_role = _prev_elevated_role;                           \
       PG_RE_THROW();                                                           \
     }                                                                          \
     PG_END_TRY();                                                              \
     SetUserIdAndSecContext(_prev_uid, _prev_sec_context);                      \
+    supautils_elevated_role = _prev_elevated_role;                             \
   } while (0)
 // clang-format on
 
@@ -63,6 +71,7 @@
     RUN_AS(superuser_oid(superuser),                                           \
            _sec_context | SECURITY_LOCAL_USERID_CHANGE |                       \
                SECURITY_RESTRICTED_OPERATION,                                  \
+           supautils_elevated_role = superuser_oid(superuser);                 \
            __VA_ARGS__);                                                       \
   } while (0)
 
