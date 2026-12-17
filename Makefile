@@ -1,6 +1,7 @@
 OS = $(shell uname -s)
 
 GREP ?= grep
+PYTEST_TESTS = 1
 PG_CONFIG = pg_config
 
 # the `-Wno`s quiet C90 warnings
