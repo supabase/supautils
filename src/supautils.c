@@ -699,6 +699,46 @@ restrict_placeholders_check_hook(char                            **newval,
 }
 
 /*
+ * A version independent wrapper function to get all GUC variables
+ */
+static struct config_generic **get_all_gucs(int *num_vars) {
+#if PG16_GTE
+  return get_guc_variables(num_vars);
+#else
+  *num_vars = GetNumConfigOptions();
+  return get_guc_variables();
+#endif
+}
+
+/*
+ * Returns placeholder supautils.* GUCs with a PGC_S_CLIENT source.
+ * Returns an empty list if loaded by postmaster.
+ */
+static List *get_client_supautils_placeholders(void) {
+  static const char       prefix[]   = "supautils.";
+  const size_t            prefix_len = sizeof(prefix) - 1;
+  List                   *names      = NIL;
+  struct config_generic **guc_vars;
+  int                     num_vars;
+
+  // loaded by the postmaster: no client settings applied yet
+  if (process_shared_preload_libraries_in_progress) return NIL;
+
+  guc_vars = get_all_gucs(&num_vars);
+
+  for (int i = 0; i < num_vars; i++) {
+    struct config_generic *guc = guc_vars[i];
+
+    if ((guc->flags & GUC_CUSTOM_PLACEHOLDER) != 0 &&
+        pg_strncasecmp(guc->name, prefix, prefix_len) == 0 &&
+        guc->source == PGC_S_CLIENT)
+      names = lappend(names, pstrdup(guc->name));
+  }
+
+  return names;
+}
+
+/*
  * Postgres applies startup packet GUC settings before loading libraries in
  * session_preload_libraries. Such GUC settings are turned into placeholders
  * to be validated later when the library loads and calls DefineCustom*Variable
@@ -707,41 +747,52 @@ restrict_placeholders_check_hook(char                            **newval,
  * GUC's context is stricter than PGC_USERSET, leaving the default value behind
  * and stripping any supautils protections.
  *
- * To avoid that, we check all placeholder supautils.* GUCs and reject the
- * connection if they were set by the client.
+ * To avoid that, we check all placeholder supautils.* non-PGC_USERSET GUCs and
+ * reject the connection if they were set by the client.
+ *
+ * Do not confuse the term "placeholder GUC", it has two meanings:
+ *
+ * 1. Temporary GUCs pending validation. Their `flags` field has the
+ *    GUC_CUSTOM_PLACEHOLDER bit set.
+ * 2. THE PGC_USERSET GUCs dynamically created when set in
+ * supautils.placeholders.
+ *
+ * We mean the former in the above discussion.
  */
-static void reject_untrusted_placeholders(void) {
-  static const char       prefix[]   = "supautils.";
-  const size_t            prefix_len = sizeof(prefix) - 1;
+static void reject_client_set_restricted_gucs(List *client_placeholders) {
   struct config_generic **guc_vars;
   int                     num_vars;
+  ListCell               *cell;
 
-  // loaded by the postmaster: no client settings applied yet
-  if (process_shared_preload_libraries_in_progress) return;
+  if (client_placeholders == NIL) return;
 
-#if PG16_GTE
-  guc_vars = get_guc_variables(&num_vars);
-#else
-  guc_vars = get_guc_variables();
-  num_vars = GetNumConfigOptions();
-#endif
+  guc_vars = get_all_gucs(&num_vars);
 
   for (int i = 0; i < num_vars; i++) {
     struct config_generic *guc = guc_vars[i];
 
-    if ((guc->flags & GUC_CUSTOM_PLACEHOLDER) != 0 &&
-        pg_strncasecmp(guc->name, prefix, prefix_len) == 0 &&
-        guc->source == PGC_S_CLIENT)
-      ereport(FATAL, (errcode(ERRCODE_INSUFFICIENT_PRIVILEGE),
-                      errmsg("parameter \"%s\" cannot be set in the "
-                             "connection startup packet",
-                             guc->name)));
+    // GUCs which are still placeholders after supautils has defined its
+    // variables or allowed to be set by users are left alone
+    if ((guc->flags & GUC_CUSTOM_PLACEHOLDER) != 0 ||
+        guc->context == PGC_USERSET)
+      continue;
+
+    // Reject the connection if any non-PGC_USERSET supautils.* GUCs
+    // were set by the client in the startup packet.
+    foreach (cell, client_placeholders) {
+      if (pg_strcasecmp(guc->name, (const char *)lfirst(cell)) == 0)
+        ereport(FATAL, (errcode(ERRCODE_INSUFFICIENT_PRIVILEGE),
+                        errmsg("parameter \"%s\" cannot be set in the "
+                               "connection startup packet",
+                               guc->name)));
+    }
   }
+
+  list_free_deep(client_placeholders);
 }
 
 void _PG_init(void) {
-
-  reject_untrusted_placeholders();
+  List *client_placeholders = get_client_supautils_placeholders();
 
   // process utility hook
   prev_hook           = ProcessUtility_hook;
@@ -908,6 +959,8 @@ void _PG_init(void) {
   }
 
   EmitWarningsOnPlaceholders("supautils");
+
+  reject_client_set_restricted_gucs(client_placeholders);
 }
 
 /*
