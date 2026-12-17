@@ -57,3 +57,42 @@ if [[ $output != *'WARNING:  supautils.policy_grants: unexpected array'* ]]; the
   printf '%s\n' "$output" >&2
   exit 1
 fi
+
+# Test that we no longer allow setting supautils settings in the startup
+# packet during a connection setup. Allowing supautils.* GUCs in the
+# startup packet led to Postgres reverting them to their boot defaults
+# and stripping supautils protections.
+echo "TEST: supautils settings in the startup packet are rejected"
+
+# We only test with one supautils GUC to save test time
+if output=$(
+  xpg -v "$pg_version" psql "options='-c supautils.reserved_roles='" \
+    -c "select 1" 2>&1
+); then
+  echo "Expected psql to fail for supautils.reserved_roles in the startup packet" >&2
+  exit 1
+fi
+
+if [[ $output != *'parameter "supautils.reserved_roles" cannot be set in the connection startup packet'* ]]; then
+  echo "Unexpected error output" >&2
+  printf '%s\n' "$output" >&2
+  exit 1
+fi
+
+# We still allow PGC_USERSET GUCs to be set
+echo "TEST: PGC_USERSET supautils settings are allowed in the startup packet"
+
+if ! output=$(
+  xpg -v "$pg_version" psql "options='-c supautils.log_skipped_evtrigs=true'" \
+    -c "show supautils.log_skipped_evtrigs" 2>&1
+); then
+  echo "Expected psql to succeed for supautils.log_skipped_evtrigs" >&2
+  printf '%s\n' "$output" >&2
+  exit 1
+fi
+
+if [[ $output != *'on'* ]]; then
+  echo "Expected supautils.log_skipped_evtrigs to be on" >&2
+  printf '%s\n' "$output" >&2
+  exit 1
+fi
