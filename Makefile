@@ -30,14 +30,6 @@ PG_BUILD_INFO = $(shell $(PG_CONFIG) --configure) $(shell $(PG_CONFIG) --cflags)
 PG_CASSERT = $(findstring --enable-cassert,$(PG_BUILD_INFO))
 PG_SANITIZE_ADDRESS = $(findstring fsanitize=address,$(PG_BUILD_INFO))
 
-ifneq ($(PG_CASSERT),)
-PYTEST ?= $(CURDIR)/pytest-asan
-else ifneq ($(PG_SANITIZE_ADDRESS),)
-PYTEST ?= $(CURDIR)/pytest-asan
-else
-PYTEST ?= pytest
-endif
-
 PG_VERSION = $(strip $(shell $(PG_CONFIG) --version | $(GREP) -oP '(?<=PostgreSQL )[0-9]+'))
 # 0 is true
 PG_EQ15 = $(shell test $(PG_VERSION) -eq 15; echo $$?)
@@ -130,6 +122,16 @@ $(BUILD_DIR)/$(MODULE_big).$(DL_SUFFIX): $(MODULE_big).$(DL_SUFFIX)
 	mv $? $@
 
 include $(PGXS)
+
+# pgxs.mk (included above) assigns PYTEST unconditionally, so this must come after it.
+# For asan/cassert builds, wrap the pgxs-provided pytest with pytest-asan.
+ifneq ($(PG_CASSERT),)
+export PYTEST_BIN := $(PYTEST)
+PYTEST = $(CURDIR)/pytest-asan
+else ifneq ($(PG_SANITIZE_ADDRESS),)
+export PYTEST_BIN := $(PYTEST)
+PYTEST = $(CURDIR)/pytest-asan
+endif
 
 .PHONY: test/expected/event_triggers.out
 test/expected/event_triggers.out: test/expected/event_triggers.out.in

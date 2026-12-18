@@ -11,4 +11,4 @@
 #
 # We ask the compiler for the runtime's path rather than hard-coding it, so this
 # keeps working across compiler versions and distros.
-exec env LD_PRELOAD="$(${CC:-gcc} -print-file-name=libasan.so)" pytest "$@"
+exec env LD_PRELOAD="$(${CC:-gcc} -print-file-name=libasan.so)" "${PYTEST_BIN:-pytest}" "$@"
