@@ -25,6 +25,19 @@ SRC_DIR = src
 
 SRC = $(wildcard src/*.c)
 
+# asan/cassert builds need the asan runtime preloaded into pytest (see pytest-asan)
+PG_BUILD_INFO = $(shell $(PG_CONFIG) --configure) $(shell $(PG_CONFIG) --cflags)
+PG_CASSERT = $(findstring --enable-cassert,$(PG_BUILD_INFO))
+PG_SANITIZE_ADDRESS = $(findstring fsanitize=address,$(PG_BUILD_INFO))
+
+ifneq ($(PG_CASSERT),)
+PYTEST ?= $(CURDIR)/pytest-asan
+else ifneq ($(PG_SANITIZE_ADDRESS),)
+PYTEST ?= $(CURDIR)/pytest-asan
+else
+PYTEST ?= pytest
+endif
+
 PG_VERSION = $(strip $(shell $(PG_CONFIG) --version | $(GREP) -oP '(?<=PostgreSQL )[0-9]+'))
 # 0 is true
 PG_EQ15 = $(shell test $(PG_VERSION) -eq 15; echo $$?)
