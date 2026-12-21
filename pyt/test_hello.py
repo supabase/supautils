@@ -14,7 +14,7 @@ result = subprocess.run(
   text=True,
   check=True,
 )
-PG_MAJOR_VERSION = result.stdout.split(' ')[1].split('.')[0]
+PG_MAJOR_VERSION = int(result.stdout.split(' ')[1].split('.')[0])
 
 def test_connection_options(create_pg) -> None:
 
@@ -22,7 +22,7 @@ def test_connection_options(create_pg) -> None:
             "node1", 
             hostaddr='127.0.0.1', 
             conf={
-                "extension_control_path": f"$system:/Users/aj/Repos/mono/external/repos/supabase/supautils/master/build-{PG_MAJOR_VERSION}/extension", 
+                "extension_control_path": f"$system:/Users/aj/Repos/mono/external/repos/supabase/supautils/master/build-{PG_MAJOR_VERSION}" + "" if PG_MAJOR_VERSION >= 18 else "/extension", 
                 "dynamic_library_path": f"$libdir:/Users/aj/Repos/mono/external/repos/supabase/supautils/master/build-{PG_MAJOR_VERSION}",
                 "session_preload_libraries": 'supautils',
             }
