@@ -1,6 +1,7 @@
 OS = $(shell uname -s)
 
 GREP ?= grep
+PYTEST_TESTS = 1
 PG_CONFIG = pg_config
 
 # the `-Wno`s quiet C90 warnings
@@ -23,6 +24,11 @@ MODVERSION = 4.0.1
 SRC_DIR = src
 
 SRC = $(wildcard src/*.c)
+
+# asan/cassert builds need the asan runtime preloaded into pytest (see pytest-asan)
+PG_BUILD_INFO = $(shell $(PG_CONFIG) --configure) $(shell $(PG_CONFIG) --cflags)
+PG_CASSERT = $(findstring --enable-cassert,$(PG_BUILD_INFO))
+PG_SANITIZE_ADDRESS = $(findstring fsanitize=address,$(PG_BUILD_INFO))
 
 PG_VERSION = $(strip $(shell $(PG_CONFIG) --version | $(GREP) -oP '(?<=PostgreSQL )[0-9]+'))
 # 0 is true
@@ -116,6 +122,16 @@ $(BUILD_DIR)/$(MODULE_big).$(DL_SUFFIX): $(MODULE_big).$(DL_SUFFIX)
 	mv $? $@
 
 include $(PGXS)
+
+# pgxs.mk (included above) assigns PYTEST unconditionally, so this must come after it.
+# For asan/cassert builds, wrap the pgxs-provided pytest with pytest-asan.
+ifneq ($(PG_CASSERT),)
+export PYTEST_BIN := $(PYTEST)
+PYTEST = $(CURDIR)/pytest-asan
+else ifneq ($(PG_SANITIZE_ADDRESS),)
+export PYTEST_BIN := $(PYTEST)
+PYTEST = $(CURDIR)/pytest-asan
+endif
 
 .PHONY: test/expected/event_triggers.out
 test/expected/event_triggers.out: test/expected/event_triggers.out.in
