@@ -1,13 +1,20 @@
 import os
 import re
 import pytest
-
+import subprocess
 import libpq
 
 # Needed to remove libasan before invoking PG binaries 
 # within python process
 os.environ.pop("LD_PRELOAD", None)
 
+result = subprocess.run(
+  ["pg_config", "--version"],
+  capture_output=True,
+  text=True,
+  check=True,
+)
+PG_MAJOR_VERSION = result.stdout.split(' ')[1].split('.')[0]
 
 def test_connection_options(create_pg) -> None:
 
@@ -15,8 +22,8 @@ def test_connection_options(create_pg) -> None:
             "node1", 
             hostaddr='127.0.0.1', 
             conf={
-                "extension_control_path": "$system:/Users/aj/Repos/mono/external/repos/supabase/supautils/master/build-17/extension", 
-                "dynamic_library_path": "$libdir:/Users/aj/Repos/mono/external/repos/supabase/supautils/master/build-17",
+                "extension_control_path": f"$system:/Users/aj/Repos/mono/external/repos/supabase/supautils/master/build-{PG_MAJOR_VERSION}/extension", 
+                "dynamic_library_path": f"$libdir:/Users/aj/Repos/mono/external/repos/supabase/supautils/master/build-{PG_MAJOR_VERSION}",
                 "session_preload_libraries": 'supautils',
             }
     )
@@ -36,8 +43,8 @@ def test_policy_grant(create_pg) -> None:
             "node2", 
             hostaddr='127.0.0.1', 
             conf={
-                "extension_control_path": "$system:/Users/aj/Repos/mono/external/repos/supabase/supautils/master/build-17/extension", 
-                "dynamic_library_path": "$libdir:/Users/aj/Repos/mono/external/repos/supabase/supautils/master/build-17",
+                "extension_control_path": f"$system:/Users/aj/Repos/mono/external/repos/supabase/supautils/master/build-{PG_MAJOR_VERSION}/extension", 
+                "dynamic_library_path": f"$libdir:/Users/aj/Repos/mono/external/repos/supabase/supautils/master/build-{PG_MAJOR_VERSION}",
                 "supautils.policy_grants": "[]",
                 "session_preload_libraries": 'supautils',
             }
