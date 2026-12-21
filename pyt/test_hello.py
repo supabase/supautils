@@ -7,7 +7,7 @@ import libpq
 # Needed to remove libasan before invoking PG binaries 
 # within python process
 os.environ.pop("LD_PRELOAD", None)
-
+ 
 result = subprocess.run(
   ["pg_config", "--version"],
   capture_output=True,
@@ -15,6 +15,8 @@ result = subprocess.run(
   check=True,
 )
 PG_MAJOR_VERSION = int(result.stdout.split(' ')[1].split('.')[0])
+EXTENSION_CONTROL_PATH = f"$system:{os.getcwd()}/build-{PG_MAJOR_VERSION}" + "" if PG_MAJOR_VERSION >= 18 else "/extension"
+DYNAMIC_LIBRARY_PATH = f"$libdir:{os.getcwd()}/build-{PG_MAJOR_VERSION}"
 
 def test_connection_options(create_pg) -> None:
 
@@ -22,8 +24,8 @@ def test_connection_options(create_pg) -> None:
             "node1", 
             hostaddr='127.0.0.1', 
             conf={
-                "extension_control_path": f"$system:/Users/aj/Repos/mono/external/repos/supabase/supautils/master/build-{PG_MAJOR_VERSION}" + "" if PG_MAJOR_VERSION >= 18 else "/extension", 
-                "dynamic_library_path": f"$libdir:/Users/aj/Repos/mono/external/repos/supabase/supautils/master/build-{PG_MAJOR_VERSION}",
+                "extension_control_path": EXTENSION_CONTROL_PATH,
+                "dynamic_library_path": DYNAMIC_LIBRARY_PATH,
                 "session_preload_libraries": 'supautils',
             }
     )
@@ -43,8 +45,8 @@ def test_policy_grant(create_pg) -> None:
             "node2", 
             hostaddr='127.0.0.1', 
             conf={
-                "extension_control_path": f"$system:/Users/aj/Repos/mono/external/repos/supabase/supautils/master/build-{PG_MAJOR_VERSION}/extension", 
-                "dynamic_library_path": f"$libdir:/Users/aj/Repos/mono/external/repos/supabase/supautils/master/build-{PG_MAJOR_VERSION}",
+                "extension_control_path": EXTENSION_CONTROL_PATH,
+                "dynamic_library_path": DYNAMIC_LIBRARY_PATH,
                 "supautils.policy_grants": "[]",
                 "session_preload_libraries": 'supautils',
             }
