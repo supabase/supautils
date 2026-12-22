@@ -131,8 +131,8 @@ bool is_table_in_grant_list(char *const *table_names, size_t total_tables,
     }
 
     range_var = makeRangeVarFromNameList(qual_name_list);
-    // we only compare the oid against target_table_id, which the caller has
-    // already locked, so there's no need to lock it again here
+    // we only compare the oid against target_table_id, so there's no need to
+    // lock
     table_id = RangeVarGetRelid(range_var, NoLock, true);
 
     if (OidIsValid(table_id) && table_id == target_table_id) {
