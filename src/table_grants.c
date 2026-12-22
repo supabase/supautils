@@ -10,9 +10,10 @@ static RangeVar *object_table(List *object) {
   return makeRangeVarFromNameList(table_name_list);
 }
 
-static bool policy_granted(Oid relid, const table_grant_policy *policy) {
-  return is_current_role_granted_table_policy(relid, policy->policy_grants,
-                                              policy->total_policy_grants);
+static Oid policy_table(const RangeVar           *table,
+                        const table_grant_policy *policy) {
+  return granted_policy_table(table, policy->policy_grants,
+                              policy->total_policy_grants);
 }
 
 /*
@@ -27,8 +28,8 @@ static bool create_or_alter_policy(RangeVar                 *table,
     return false;
   }
 
-  relid = RangeVarGetRelid(table, AccessExclusiveLock, false);
-  if (!policy_granted(relid, policy)) {
+  relid = policy_table(table, policy);
+  if (!OidIsValid(relid)) {
     return false;
   }
 
@@ -65,8 +66,8 @@ static bool drop_policy(DropStmt *stmt, const utility_hook_args *args,
   RangeVar *table =
       object_table(castNode(List, lfirst(list_head(stmt->objects))));
 
-  relid = RangeVarGetRelid(table, AccessExclusiveLock, false);
-  if (!policy_granted(relid, policy)) {
+  relid = policy_table(table, policy);
+  if (!OidIsValid(relid)) {
     return false;
   }
 
@@ -89,13 +90,12 @@ static bool drop_trigger(DropStmt *stmt, const utility_hook_args *args,
   RangeVar *table =
       object_table(castNode(List, lfirst(list_head(stmt->objects))));
 
-  if (!is_current_role_granted_table_drop_trigger(
-          table, policy->drop_trigger_grants,
-          policy->total_drop_trigger_grants)) {
+  relid = granted_drop_trigger_table(table, policy->drop_trigger_grants,
+                                     policy->total_drop_trigger_grants);
+  if (!OidIsValid(relid)) {
     return false;
   }
 
-  relid = RangeVarGetRelid(table, AccessShareLock, false);
   RUN_ELEVATED_REL_OWNER(relid, run_prev_utility_hook(args));
 
   return true;
@@ -119,8 +119,8 @@ static bool comment_on_policy(CommentStmt *stmt, const utility_hook_args *args,
 
   RangeVar *table = object_table(castNode(List, stmt->object));
 
-  relid = RangeVarGetRelid(table, AccessShareLock, false);
-  if (!policy_granted(relid, policy)) {
+  relid = policy_table(table, policy);
+  if (!OidIsValid(relid)) {
     return false;
   }
 

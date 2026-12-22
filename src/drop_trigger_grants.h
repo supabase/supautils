@@ -33,9 +33,16 @@ typedef struct {
 extern json_drop_trigger_grants_parse_state
 parse_drop_trigger_grants(const char *str, drop_trigger_grants *dtgs);
 
-extern bool
-is_current_role_granted_table_drop_trigger(const RangeVar *table_range_var,
-                                           const drop_trigger_grants *dtgs,
-                                           const size_t total_dtgs);
+/**
+ * Checks `supautils.drop_trigger_grants` for the current role before looking
+ * up the table, so a role with no grants never touches a table it names. Takes
+ * no lock.
+ *
+ * Returns the table's oid when the current role is granted its triggers,
+ * InvalidOid otherwise.
+ */
+extern Oid granted_drop_trigger_table(const RangeVar            *table,
+                                      const drop_trigger_grants *dtgs,
+                                      const size_t               total_dtgs);
 
 #endif

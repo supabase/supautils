@@ -131,3 +131,21 @@ select pg_reload_conf();
 select pg_sleep(1);
 show supautils.drop_trigger_grants;
 \echo
+
+-- no lock is left on a table the caller is not granted: neither by a role
+-- with no grants nor by a grantee naming a table outside its list
+create table public.locked_table ();
+set role testme;
+begin;
+drop trigger if exists nope on public.locked_table;
+select mode from pg_locks where relation = 'public.locked_table'::regclass and pid = pg_backend_pid();
+rollback;
+reset role;
+set role privileged_role;
+begin;
+drop trigger if exists nope on public.locked_table;
+select mode from pg_locks where relation = 'public.locked_table'::regclass and pid = pg_backend_pid();
+rollback;
+reset role;
+drop table public.locked_table;
+\echo

@@ -37,8 +37,15 @@ typedef struct {
 extern json_policy_grants_parse_state parse_policy_grants(const char    *str,
                                                           policy_grants *pgs);
 
-extern bool is_current_role_granted_table_policy(Oid                  relid,
-                                                 const policy_grants *pgs,
-                                                 const size_t total_pgs);
+/**
+ * Checks `supautils.policy_grants` for the current role before looking up the
+ * table, so a role with no grants never touches a table it names. Takes no
+ * lock.
+ *
+ * Returns the table's oid when the current role is granted its policies,
+ * InvalidOid otherwise.
+ */
+extern Oid granted_policy_table(const RangeVar *table, const policy_grants *pgs,
+                                const size_t total_pgs);
 
 #endif

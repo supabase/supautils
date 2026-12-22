@@ -121,3 +121,27 @@ select pg_reload_conf();
 select pg_sleep(1);
 show supautils.policy_grants;
 \echo
+
+-- no lock is left on a table the caller is not granted: neither by a role
+-- with no grants nor by a grantee naming a table outside its list
+create table public.locked_table ();
+set role testme;
+begin;
+drop policy if exists nope on public.locked_table;
+select mode from pg_locks where relation = 'public.locked_table'::regclass and pid = pg_backend_pid();
+rollback;
+reset role;
+set role privileged_role;
+begin;
+drop policy if exists nope on public.locked_table;
+select mode from pg_locks where relation = 'public.locked_table'::regclass and pid = pg_backend_pid();
+rollback;
+reset role;
+drop table public.locked_table;
+\echo
+
+-- a missing relation is core's notice, not a supautils error
+set role privileged_role;
+drop policy if exists nope on allow_policies.nonexistent_table;
+reset role;
+\echo

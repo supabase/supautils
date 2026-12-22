@@ -165,11 +165,10 @@ json_policy_grants_parse_state parse_policy_grants(const char    *str,
   return state;
 }
 
-bool is_current_role_granted_table_policy(Oid                  target_table_id,
-                                          const policy_grants *pgs,
-                                          const size_t         total_pgs) {
-
+Oid granted_policy_table(const RangeVar *table, const policy_grants *pgs,
+                         const size_t total_pgs) {
   char *current_role_name = GetUserNameFromId(GetUserId(), false);
+  Oid   relid             = InvalidOid;
 
   for (size_t i = 0; i < total_pgs; i++) {
     const policy_grants *pg = &pgs[i];
@@ -178,11 +177,21 @@ bool is_current_role_granted_table_policy(Oid                  target_table_id,
       continue;
     }
 
-    if (is_table_in_grant_list(pg->table_names, pg->total_tables,
-                               target_table_id)) {
-      return true;
+    // Resolve the target only once the caller is a configured grantee, so a
+    // role with no grants causes no catalog lookup. No lock: the oid is only
+    // compared against the grant list, and the elevated statement takes the
+    // lock core needs, as it would for the owner.
+    if (!OidIsValid(relid)) {
+      relid = RangeVarGetRelid(table, NoLock, true);
+      if (!OidIsValid(relid)) {
+        return InvalidOid;
+      }
+    }
+
+    if (is_table_in_grant_list(pg->table_names, pg->total_tables, relid)) {
+      return relid;
     }
   }
 
-  return false;
+  return InvalidOid;
 }

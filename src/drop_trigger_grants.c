@@ -164,13 +164,11 @@ parse_drop_trigger_grants(const char *str, drop_trigger_grants *dtgs) {
   return state;
 }
 
-bool is_current_role_granted_table_drop_trigger(const RangeVar *table_range_var,
-                                                const drop_trigger_grants *dtgs,
-                                                const size_t total_dtgs) {
-
-  Oid target_table_id =
-      RangeVarGetRelid(table_range_var, AccessExclusiveLock, false);
+Oid granted_drop_trigger_table(const RangeVar            *table,
+                               const drop_trigger_grants *dtgs,
+                               const size_t               total_dtgs) {
   char *current_role_name = GetUserNameFromId(GetUserId(), false);
+  Oid   relid             = InvalidOid;
 
   for (size_t i = 0; i < total_dtgs; i++) {
     const drop_trigger_grants *dtg = &dtgs[i];
@@ -179,11 +177,21 @@ bool is_current_role_granted_table_drop_trigger(const RangeVar *table_range_var,
       continue;
     }
 
-    if (is_table_in_grant_list(dtg->table_names, dtg->total_tables,
-                               target_table_id)) {
-      return true;
+    // Resolve the target only once the caller is a configured grantee, so a
+    // role with no grants causes no catalog lookup. No lock: the oid is only
+    // compared against the grant list, and the elevated statement takes the
+    // lock core needs, as it would for the owner.
+    if (!OidIsValid(relid)) {
+      relid = RangeVarGetRelid(table, NoLock, true);
+      if (!OidIsValid(relid)) {
+        return InvalidOid;
+      }
+    }
+
+    if (is_table_in_grant_list(dtg->table_names, dtg->total_tables, relid)) {
+      return relid;
     }
   }
 
-  return false;
+  return InvalidOid;
 }
