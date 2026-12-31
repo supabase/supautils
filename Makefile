@@ -123,16 +123,6 @@ $(BUILD_DIR)/$(MODULE_big).$(DL_SUFFIX): $(MODULE_big).$(DL_SUFFIX)
 
 include $(PGXS)
 
-# pgxs.mk (included above) assigns PYTEST unconditionally, so this must come after it.
-# For asan/cassert builds, wrap the pgxs-provided pytest with pytest-asan.
-ifneq ($(PG_CASSERT),)
-export PYTEST_BIN := $(PYTEST)
-PYTEST = $(CURDIR)/pytest-asan
-else ifneq ($(PG_SANITIZE_ADDRESS),)
-export PYTEST_BIN := $(PYTEST)
-PYTEST = $(CURDIR)/pytest-asan
-endif
-
 .PHONY: test/expected/event_triggers.out
 test/expected/event_triggers.out: test/expected/event_triggers.out.in
 ifeq ($(PG_GE16), 0)
