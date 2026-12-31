@@ -7,13 +7,13 @@
 
 stdenv.mkDerivation rec {
   pname = "plpgsql-check";
-  version = "2.7.11";
+  version = "2.12.1";
 
   src = fetchFromGitHub {
     owner = "okbob";
     repo = "plpgsql_check";
     rev = "v${version}";
-    hash = "sha256-vR3MvfmUP2QEAtXFpq0NCCKck3wZPD+H3QleHtyVQJs=";
+    hash = "sha256-/xPJchzN7FhJrvhzwnxFoDsA+/P41X5yrWso9v7kb4k=";
   };
 
   buildInputs = [ postgresql ];
