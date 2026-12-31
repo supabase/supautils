@@ -43,11 +43,11 @@
         "nixpkgs": "nixpkgs_2"
       },
       "locked": {
-        "lastModified": 1797520822,
-        "narHash": "sha256-MuQV+NIllHoRPsmgXbM5MSL0HhR0hmYyoTyijlnI79Q=",
+        "lastModified": 1798689927,
+        "narHash": "sha256-ILN/P7ytegUGMKnsT32CwS09BFEagsREN4rK0vrvQGQ=",
         "owner": "supabase",
         "repo": "xpg",
-        "rev": "11fabc657a7796be678419de8baca430b647458a",
+        "rev": "a73ddde8709441513b49f070c3ed60baa9419272",
         "type": "github"
       },
       "original": {
