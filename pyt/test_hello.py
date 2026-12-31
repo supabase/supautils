@@ -33,7 +33,7 @@ def test_connection_options(create_pg) -> None:
   
     with node.log_contains(
             ['client backend FATAL:  time zone abbreviation "XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX" is too long'], wait=1):
-        with pytest.raises(pypyt.libpq.errors.LibpqError, match='FATAL:  time zone abbreviation'):
+        with pytest.raises(pgpyt.libpq.errors.LibpqError, match='FATAL:  time zone abbreviation'):
             node.sql_oneshot(query="SELECT ;", options="--timezone=XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX0")
 
     node.sql_oneshot(query="SELECT ;", options="--timezone=posix/America/Argentina/ComodRivadavia")
